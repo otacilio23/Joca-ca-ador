@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAÇA PALAVRAS JOCA DO VOVÔ</title>
+
+<style>
+body{
+    font-family: Arial;
+    background: linear-gradient(135deg,#1e3c72,#2a5298);
+    color:#fff;
+    text-align:center;
+}
+
+h1{
+    font-size:28px;
+    text-shadow:2px 2px 5px #000;
+}
+
+#game{
+    display:grid;
+    justify-content:center;
+    gap:3px;
+    margin-top:15px;
+}
+
+.cell{
+    width:35px;
+    height:35px;
+    background:#fff;
+    color:#000;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:bold;
+    border-radius:5px;
+}
+
+#words{
+    margin-top:15px;
+}
+
+.word{
+    display:inline-block;
+    margin:5px;
+    padding:5px 10px;
+    border-radius:10px;
+    background:rgba(0,0,0,0.3);
+}
+
+.found{
+    text-decoration:line-through;
+    color:#fff;
+}
+
+button{
+    padding:10px;
+    margin:10px;
+    border:none;
+    border-radius:10px;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+#undoBtn{
+    font-size:22px;
+    background:#ff5252;
+    color:#fff;
+}
+
+#score, #timer, #record{
+    font-size:18px;
+    margin-top:5px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧠 CAÇA PALAVRAS JOCA DO VOVÔ</h1>
+
+<button onclick="startGame(10)">Novo Jogo</button>
+<button id="undoBtn" onclick="limparSelecao()">↩️</button>
+
+<div id="score">Pontos: 0</div>
+<div id="timer">Tempo: 0s</div>
+<div id="record">Recorde: --</div>
+
+<div id="game"></div>
+<div id="words"></div>
+
+<script>
+
+const temas = {
+    animais:["GATO","CACHORRO","LEAO","TIGRE","ELEFANTE","MACACO","COBRA","CAVALO","ZEBRA","URSO"],
+    frutas:["BANANA","MACA","PERA","UVA","MANGA","ABACAXI","MELANCIA","LARANJA","KIWI","PESSEGO"],
+    escola:["LIVRO","CADERNO","CANETA","ESCOLA","PROFESSOR","ALUNO","QUADRO","APRENDER","ESTUDO","AULA"],
+    natureza:["SOL","LUA","MAR","RIO","FLORESTA","MONTANHA","VENTO","CHUVA","TERRA","CEU"],
+    familia:["PAI","MAE","FILHO","FILHA","AVO","AVOZINHA","TIO","TIA","IRMAO","IRMA"]
+};
+
+let palavras = [];
+let grid = [];
+let size = 10;
+let selectedCells = [];
+let selectedLetters = "";
+let score = 0;
+
+let tempo = 0;
+let intervalo = null;
+let palavrasEncontradas = 0;
+
+const cores = ["#ff5252","#ff9800","#ffeb3b","#4caf50","#00e5ff","#2979ff","#9c27b0","#e91e63"];
+
+function startGame(s){
+    size = s;
+    score = 0;
+    tempo = 0;
+    palavrasEncontradas = 0;
+
+    document.getElementById("score").innerText="Pontos: 0";
+    document.getElementById("timer").innerText="Tempo: 0s";
+
+    if(intervalo) clearInterval(intervalo);
+    intervalo = setInterval(()=>{
+        tempo++;
+        document.getElementById("timer").innerText="Tempo: "+tempo+"s";
+    },1000);
+
+    carregarRecorde();
+
+    escolherTema();
+    criarGrid();
+    posicionarPalavras();
+    preencher();
+    desenhar();
+    listarPalavras();
+}
+
+function carregarRecorde(){
+    let rec = localStorage.getItem("recordeTempo");
+    if(rec){
+        document.getElementById("record").innerText="Recorde: "+rec+"s";
+    } else {
+        document.getElementById("record").innerText="Recorde: --";
+    }
+}
+
+function escolherTema(){
+    const keys = Object.keys(temas);
+    const tema = keys[Math.floor(Math.random()*keys.length)];
+    palavras = [...temas[tema]];
+}
+
+function criarGrid(){
+    grid = Array(size).fill().map(()=>Array(size).fill(""));
+}
+
+function posicionarPalavras(){
+    palavras.forEach(p=>{
+        let colocado=false;
+
+        while(!colocado){
+            let dir = Math.floor(Math.random()*3);
+            let r = Math.floor(Math.random()*size);
+            let c = Math.floor(Math.random()*size);
+
+            if(dir===0 && c+p.length<size){
+                if(pode(r,c,0,p)){
+                    for(let i=0;i<p.length;i++) grid[r][c+i]=p[i];
+                    colocado=true;
+                }
+            }
+
+            if(dir===1 && r+p.length<size){
+                if(pode(r,c,1,p)){
+                    for(let i=0;i<p.length;i++) grid[r+i][c]=p[i];
+                    colocado=true;
+                }
+            }
+
+            if(dir===2 && r+p.length<size && c+p.length<size){
+                if(pode(r,c,2,p)){
+                    for(let i=0;i<p.length;i++) grid[r+i][c+i]=p[i];
+                    colocado=true;
+                }
+            }
+        }
+    });
+}
+
+function pode(r,c,dir,p){
+    for(let i=0;i<p.length;i++){
+        let rr=r+(dir===1||dir===2?i:0);
+        let cc=c+(dir===0||dir===2?i:0);
+        if(grid[rr][cc]!="" && grid[rr][cc]!=p[i]) return false;
+    }
+    return true;
+}
+
+function preencher(){
+    const letras="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for(let i=0;i<size;i++){
+        for(let j=0;j<size;j++){
+            if(grid[i][j]==""){
+                grid[i][j]=letras[Math.floor(Math.random()*letras.length)];
+            }
+        }
+    }
+}
+
+function desenhar(){
+    const game=document.getElementById("game");
+    game.innerHTML="";
+    game.style.gridTemplateColumns=`repeat(${size},35px)`;
+
+    for(let i=0;i<size;i++){
+        for(let j=0;j<size;j++){
+            const d=document.createElement("div");
+            d.className="cell";
+            d.innerText=grid[i][j];
+
+            d.addEventListener("touchstart",startSelect);
+            d.addEventListener("touchmove",moveSelect);
+            d.addEventListener("touchend",endSelect);
+
+            game.appendChild(d);
+        }
+    }
+}
+
+function startSelect(){
+    limparSelecao();
+}
+
+function moveSelect(e){
+    const touch=document.elementFromPoint(
+        e.touches[0].clientX,
+        e.touches[0].clientY
+    );
+
+    if(touch && touch.classList.contains("cell")){
+        if(!selectedCells.includes(touch)){
+            selectedCells.push(touch);
+            selectedLetters += touch.innerText;
+            touch.style.background="yellow";
+        }
+    }
+}
+
+function endSelect(){
+    let acertou=false;
+
+    palavras.forEach((p,index)=>{
+        if(selectedLetters===p){
+            let cor=cores[index%cores.length];
+
+            selectedCells.forEach(c=>{
+                c.style.background=cor;
+                c.style.color="#fff";
+            });
+
+            let el=document.getElementById("w-"+p);
+            el.classList.add("found");
+            el.style.background=cor;
+
+            score+=15;
+            palavrasEncontradas++;
+
+            document.getElementById("score").innerText="Pontos: "+score;
+            acertou=true;
+        }
+    });
+
+    if(!acertou){
+        limparSelecao();
+    } else {
+        selectedCells=[];
+        selectedLetters="";
+        verificarVitoria();
+    }
+}
+
+function verificarVitoria(){
+    if(palavrasEncontradas === palavras.length){
+        clearInterval(intervalo);
+        setTimeout(()=>{
+            alert("🎉 Você Venceu!");
+
+            let recorde = localStorage.getItem("recordeTempo");
+            if(!recorde || tempo < recorde){
+                localStorage.setItem("recordeTempo", tempo);
+                alert("🏆 Novo Recorde!");
+            }
+        },300);
+    }
+}
+
+function limparSelecao(){
+    selectedCells.forEach(c=>{
+        if(!c.classList.contains("found")){
+            c.style.background="#fff";
+            c.style.color="#000";
+        }
+    });
+    selectedCells=[];
+    selectedLetters="";
+}
+
+function listarPalavras(){
+    const div=document.getElementById("words");
+    div.innerHTML="";
+
+    palavras.forEach(p=>{
+        let span=document.createElement("span");
+        span.className="word";
+        span.innerText=p;
+        span.id="w-"+p;
+        div.appendChild(span);
+    });
+}
+
+startGame(10);
+
+</script>
+
+</body>
+</html>
